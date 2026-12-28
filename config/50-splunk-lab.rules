@@ -1,0 +1,13 @@
+# Commands run by people who logged in (also after sudo)
+-a always,exit -F arch=b64 -S execve -F auid>=1000 -F auid!=unset -F key=user_cmd
+-a always,exit -F arch=b32 -S execve -F auid>=1000 -F auid!=unset -F key=user_cmd
+# Account, sudo, SSH and cron changes
+-a always,exit -F arch=b64 -F path=/etc/passwd -F perm=wa -F key=identity
+-a always,exit -F arch=b64 -F path=/etc/shadow -F perm=wa -F key=identity
+-a always,exit -F arch=b64 -F path=/etc/group -F perm=wa -F key=identity
+-a always,exit -F arch=b64 -F path=/etc/sudoers -F perm=wa -F key=sudoers
+-a always,exit -F arch=b64 -F dir=/etc/sudoers.d -F perm=wa -F key=sudoers
+-a always,exit -F arch=b64 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config
+-a always,exit -F arch=b64 -F dir=@LAB_HOME@/.ssh -F perm=wa -F key=ssh_keys
+-a always,exit -F arch=b64 -F dir=/etc/cron.d -F perm=wa -F key=cron
+-a always,exit -F arch=b64 -F dir=/var/spool/cron -F perm=wa -F key=cron
