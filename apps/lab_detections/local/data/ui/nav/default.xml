@@ -1,0 +1,5 @@
+<nav search_view="search">
+  <view name="lab_overview" default="true" label="Lab Overview"/>
+  <view name="search" label="Search"/>
+  <view name="alerts" label="Alerts"/>
+</nav>
