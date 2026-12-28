@@ -1,0 +1,5 @@
+.DS_Store
+*.deb
+*.sha512
+*.log
+.env
