@@ -1,0 +1,55 @@
+<form version="1.1" theme="dark">
+  <label>Lab Overview</label>
+  <description>Logins, sudo use, sensitive changes and triggered alerts on Kali</description>
+  <fieldset submitButton="false" autoRun="true">
+    <input type="time" token="t"><label>Time range</label><default><earliest>-24h@h</earliest><latest>now</latest></default></input>
+  </fieldset>
+  <row>
+    <panel><single><title>Successful SSH logins</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure "sshd" "Accepted" "ssh2" | stats count]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="colorMode">none</option></single></panel>
+    <panel><single><title>Failed SSH logins</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure "sshd" "Failed" "ssh2" | stats count]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="useColors">1</option><option name="rangeValues">[0,4]</option><option name="rangeColors">["0x53a051","0xf8be34","0xdc4e41"]</option></single></panel>
+    <panel><single><title>Sudo commands</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure "sudo" "COMMAND=" | rex "sudo(?:\[\d+\])?:\s+(?<sudo_user>\S+) : TTY=" | where isnotnull(sudo_user) | stats count]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="colorMode">none</option></single></panel>
+    <panel><single><title>Wrong sudo passwords</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure "sudo" "incorrect password" | rex "(?<n>\d+) incorrect password" | stats sum(n) AS total | eval total=coalesce(total,0)]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="useColors">1</option><option name="rangeValues">[0,2]</option><option name="rangeColors">["0x53a051","0xf8be34","0xdc4e41"]</option></single></panel>
+    <panel><single><title>Alerts triggered</title>
+      <search><query><![CDATA[index=_audit action=alert_fired ss_name="Lab -*" | stats count]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="useColors">1</option><option name="rangeValues">[0]</option><option name="rangeColors">["0x53a051","0xdc4e41"]</option></single></panel>
+  </row>
+  <row>
+    <panel><chart><title>SSH logins over time</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure "sshd" ("Accepted" OR "Failed") "ssh2" | eval result=if(searchmatch("Accepted"),"Successful","Failed") | timechart count BY result]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="charting.chart">column</option><option name="charting.chart.stackMode">stacked</option><option name="charting.axisTitleX.visibility">collapsed</option>
+      <option name="charting.fieldColors">{"Successful":0x53a051,"Failed":0xdc4e41}</option><option name="charting.legend.placement">bottom</option></chart></panel>
+    <panel><table><title>Triggered alerts</title>
+      <search><query><![CDATA[index=_audit action=alert_fired ss_name="Lab -*" | eval Severity=case(severity=5,"Critical",severity=4,"High",severity=3,"Medium",true(),"Low") | sort 0 - _time | rename ss_name AS Alert | table _time, Alert, Severity]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="count">8</option><option name="drilldown">none</option>
+      <format type="color" field="Severity"><colorPalette type="map">{"Critical":#DC4E41,"High":#F1813F,"Medium":#F8BE34}</colorPalette></format></table></panel>
+  </row>
+  <row>
+    <panel><table><title>SSH activity by source address</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure "sshd" ("Accepted" OR "Failed") "ssh2" | rex "(?<res>Accepted|Failed) \S+ for (?:invalid user )?(?<ssh_user>.*?) from (?<src_ip>\S+) port" | where isnotnull(src_ip) | stats count(eval(res="Failed")) AS Failed, count(eval(res="Accepted")) AS Successful, values(ssh_user) AS Users, max(_time) AS last BY src_ip | sort - Failed | eval "Last seen"=strftime(last,"%d %b %H:%M:%S") | rename src_ip AS "Source address" | fields - last]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="count">8</option><option name="drilldown">none</option></table></panel>
+    <panel><table><title>Recent sudo use</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure "sudo" "COMMAND=" | rex "sudo(?:\[\d+\])?:\s+(?<sudo_user>\S+) : (?:(?<problem>[^;=]+) ; )?TTY=.*?USER=(?<run_as>\S+) ; COMMAND=(?<command>.*)" | where isnotnull(sudo_user) | eval Result=coalesce(problem,"allowed") | sort 0 - _time | rename sudo_user AS User, run_as AS "Run as", command AS Command | table _time, User, "Run as", Command, Result]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="count">8</option><option name="drilldown">none</option></table></panel>
+  </row>
+  <row>
+    <panel><table><title>Account changes</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_secure ("new user" OR "delete user" OR "to group") | rex "(?<tool>useradd|userdel|usermod|gpasswd)(?:\[\d+\])?:\s+(?<change>(?:new user: name=[^,]+|delete user .*|add .* to group .*|user \S+ added by \S+ to group .*|members .* to group .*))" | where isnotnull(change) | sort 0 - _time | rename change AS Change | table _time, Change]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="count">8</option><option name="drilldown">none</option></table></panel>
+    <panel><table><title>SSH key, sudo and cron file changes</title>
+      <search><query><![CDATA[index=lab_linux sourcetype=linux_audit "type=SYSCALL" ("ssh_keys" OR "sudoers" OR "sshd_config" OR "cron") | rex "key=\"(?<k>ssh_keys|sudoers|sshd_config|cron)\"" | rex "\sexe=\"(?<exe_path>[^\"]+)\"" | rex "AUID=\"(?<login_user>[^\"]+)\"" | where isnotnull(k) | eval Area=case(k="ssh_keys","SSH keys",k="sudoers","Sudo rules",k="sshd_config","SSH settings",k="cron","Cron jobs") | stats count AS Changes, max(_time) AS last BY Area, login_user, exe_path | sort - last | eval "Last seen"=strftime(last,"%d %b %H:%M:%S") | rename login_user AS User, exe_path AS Program | fields - last]]></query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      <option name="count">8</option><option name="drilldown">none</option></table></panel>
+  </row>
+  <row>
+    <panel><chart><title>Data indexed per day, last 14 days (MB, trial limit 500)</title>
+      <search><query><![CDATA[index=_internal source=*license_usage.log* type=Usage | eval MB=b/1024/1024 | timechart span=1d sum(MB) AS MB BY st useother=f]]></query><earliest>-14d@d</earliest><latest>now</latest></search>
+      <option name="charting.chart">column</option><option name="charting.chart.stackMode">stacked</option><option name="charting.axisTitleX.visibility">collapsed</option><option name="charting.legend.placement">bottom</option></chart></panel>
+  </row>
+</form>
